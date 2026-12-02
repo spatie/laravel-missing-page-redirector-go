@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Redirect missing pages in your Laravel Go application"
+githubUrl: https://github.com/spatie/laravel-missing-page-redirector-go
 branch: main
 ---
