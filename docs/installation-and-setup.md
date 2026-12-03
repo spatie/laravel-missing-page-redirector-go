@@ -31,10 +31,10 @@ func Options() laravel.Options {
 }
 ```
 
-Installing the module alone does not activate it. Registration installs global middleware, so missing routes as well as explicit 404 responses are checked. Unlike PHP, no configuration file needs publishing and no separate middleware append is required.
+The package registers its global middleware when added to `Packages`. There is no config file to publish.
 
 `Config.Redirects` defaults to no rules, `Config.Redirector` to the configured rules, `Config.StatusCodes` to `[]int{404}`, and `Config.DisableMiddleware` to `false`.
 
-Set `MISSING_PAGE_REDIRECTOR_STATUS_CODES=418,500` to select response codes, `all` for every code or `disabled` for no lookups. An absent or blank value uses 404. Invalid values fail startup. Callbacks passed to `New` run after environment defaults. An empty non-nil `StatusCodes` slice means all, while nil means disabled. This preserves the PHP distinction between an empty array and null.
+By default the package only redirects 404s. Set `StatusCodes` to a slice of other response codes, or leave the slice empty to redirect regardless of the response code. Use `nil` to disable lookups. You can also set `MISSING_PAGE_REDIRECTOR_STATUS_CODES` to a comma-separated list, `all`, or `disabled`. Callbacks passed to `New` run after the environment settings.
 
-For fallback-only use, set `DisableMiddleware` to true. Each application receives its own immutable static rule set. Custom redirectors must support concurrent requests.
+For fallback-only use, set `DisableMiddleware` to true.

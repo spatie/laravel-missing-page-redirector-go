@@ -50,23 +50,33 @@ The package registers its global middleware automatically. There is no config fi
 
 ## Usage
 
+Creating a redirect is easy. You just have to add an entry to `Redirects` in the callback passed to `redirector.New`:
+
 ```go
-c.Redirects = redirector.Rules{
-    {From: "/non-existing-page", To: "/existing-page"},
-    {From: "/old-blog/{slug}", To: "/blog/{slug}"},
-    {From: "/archive/{year?}/{month?}", To: "/articles/{year}/{month}"},
-    {From: "/old-path/*", To: "/new-path/{wildcard}"},
-    {From: "/temporary", To: "/current", Status: 302},
+func redirects() *redirector.Package {
+    return redirector.New(func(c *redirector.Config) {
+        c.Redirects = redirector.Rules{
+            {From: "/non-existing-page", To: "/existing-page"},
+            {From: "/old-blog/{url}", To: "/new-blog/{url}"},
+            {From: "/archive/{year?}/{month?}", To: "/articles/{year}/{month}"},
+            {From: "/old-path/*", To: "/new-path/{wildcard}"},
+            {From: "/temporary", To: "/current", Status: 302},
+        }
+    })
 }
 ```
 
-Rules are ordered, and the first match wins. Named parameters match one segment. Optional parameters must be trailing segments. A wildcard matches multiple segments. Missing optional target segments are removed. The default redirect status is 301.
+You may use route parameters like you're used to when using Laravel's routes. Optional parameters are also an option. An asterisk matches multiple URL segments, available as `{wildcard}` in the destination.
 
-By default only 404 responses to GET or HEAD requests are eligible. Set `c.StatusCodes = []int{418, 500}` to select other responses, `[]int{}` to allow all response codes, or `nil` to disable lookups. You can also set `MISSING_PAGE_REDIRECTOR_STATUS_CODES` to a comma-separated list, `all`, or `disabled`. Code callbacks override environment defaults.
+By default the package only redirects GET and HEAD requests with a `404` response. Set `StatusCodes` to a slice of other response codes, or an empty slice to redirect regardless of the response code. Set it to `nil` to disable lookups.
+
+The default redirect status is `301 Moved Permanently`. You can override it with the rule's `Status` field, as shown above.
+
+Rules are checked in order. Destinations must be root-relative paths or absolute HTTP(S) URLs. Keep rules in trusted application configuration. Unsafe destinations and detected loops leave the original response unchanged. Set `APP_URL` correctly for same-origin loop checks.
 
 ## Events
 
-The package dispatches native `redirector.RouteWasHit` and `redirector.RedirectNotFound` events. Register listeners using `laravel.Listen`. Provider and listener errors reach the framework's error handler rather than becoming missing redirects.
+The package fires a `redirector.RouteWasHit` event when it finds a redirect for the route. A `redirector.RedirectNotFound` is fired when no usable redirect was found.
 
 ## Creating your own redirector
 
@@ -78,30 +88,26 @@ type Redirector interface {
 }
 ```
 
-`redirector.RedirectorFunc` adapts a function. The package calls it after each eligible response, with the application's context and original HTTP request. Read current database rules there instead of taking a startup snapshot. The custom source replaces `c.Redirects` entirely.
+The method returns an ordered slice of old path patterns and new destinations. `redirector.RedirectorFunc` adapts a function with this signature.
 
 ## If you want to use a fallback handler
 
 Set `c.DisableMiddleware = true`, then call the service in your fallback handler:
 
 ```go
-res, err := redirector.From(r).GetRedirectFor(r)
-if err != nil {
-    return web.Fail(err)
+func fallback(r *web.Request) *web.Response {
+    res, err := redirector.From(r).GetRedirectFor(r)
+    if err != nil {
+        return web.Fail(err)
+    }
+    if res != nil {
+        return res
+    }
+    return web.Abort(404)
 }
-if res != nil {
-    return res
-}
-return web.Abort(404)
 ```
 
-This method ignores the response-status filter, but still respects disabled lookups and only handles GET and HEAD. You choose whether lookup happens before or after your other fallback logic.
-
-## Differences from PHP
-
-Go registration replaces Composer discovery and published config. Rules use a slice rather than an associative array to preserve precedence. Paths remain percent-encoded, matching is case-sensitive, and incoming queries are discarded. Target queries, fragments and trailing slashes are preserved exactly. Targets must be root-relative paths or absolute HTTP(S) URLs. External URLs in trusted administrator configuration are allowed, as in PHP.
-
-For safety, request captures cannot change a destination's host. Invalid configuration fails startup. Unsafe substituted targets and loops within the returned rule set leave the original response unchanged. Loop checks inspect at most 32 same-origin hops using `APP_URL`, without making HTTP requests. Chains longer than that and nonterminating wildcard expansions are suppressed. Cycles across external sites or different request-dependent rule sets cannot be detected. Unlike PHP's broad exception catch, provider and listener failures are returned explicitly.
+Import `go.laravel.com/web`. You can adjust where lookup happens relative to your other fallback logic.
 
 See the [documentation](https://spatie.be/docs/laravel-missing-page-redirector-go/v1/introduction).
 
